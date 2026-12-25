@@ -5,7 +5,7 @@
 [![python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://python.org)
 [![live demo](https://img.shields.io/badge/live%20demo-enescaglar.com-blue)](https://enescaglar.com/demo/rag-support-chatbot/)
 
-A RAG (Retrieval-Augmented Generation) customer support assistant. An inbound customer query is embedded, matched against a FAISS vector store built from a real customer-service dataset, and the closest historical responses are handed to Gemini as context. The model returns three things — an urgency score, a category, and a drafted reply — which a human agent can accept or regenerate with feedback.
+A RAG (Retrieval-Augmented Generation) customer support assistant. An inbound customer query is embedded, matched against a FAISS vector store built from a synthetic customer-service dataset, and the closest historical responses are handed to Gemini as context. The model returns three things — an urgency score, a category, and a drafted reply — which a human agent can accept or regenerate with feedback.
 
 It is a **human-in-the-loop drafting tool**, not an autonomous bot: the agent always sees the retrieved source records next to the generated draft — and, in four panels under every answer, the whole trace of how it was produced.
 
@@ -55,7 +55,7 @@ Customer query
 Gemini embedding (gemini-embedding-001, 768-dim, task_type=retrieval_query)
       │
       ▼
-FAISS IndexFlatL2 search  ──►  top-3 most similar historical instructions
+FAISS IndexFlatL2 search  ──►  6 nearest instructions, narrowed to 3
       │
       ▼
 Their `response` texts become the context for the prompt
@@ -188,7 +188,7 @@ The Streamlit app: query box, the answer (urgency, category, drafted reply), the
 Unit tests for the pure logic — retrieval selection, output parsing, prompt assembly, normalisation, and the eval scoring itself. They make no API calls and need no key, so they run in CI in about a second. `pytest`.
 
 **`.github/workflows/tests.yml`**
-Runs `pytest` on Python 3.10 and 3.13 on every push. No secrets configured, by design.
+Runs `pytest` on Python 3.12 and 3.13 on every push. No secrets configured, by design.
 
 **`eval.py`**
 The evaluation suite. Runs eleven queries whose correct intents are known and scores retrieval hit rate, whether the right intent ranked first, whether urgency lands in a sensible band, whether confidence stays honest on unanswerable queries, language matching, and placeholder leaks. Exits non-zero on failure, so it works in CI. `--only T1 T6` to iterate, `--json out.json` for raw results.
@@ -430,7 +430,7 @@ The daily cap is the binding constraint, not the per-minute rate. The non-lite F
 ## Notes and Limitations
 
 - **The index only covers what you embedded.** With the default sample, retrieval draws from 405 of 26,872 rows. Queries far from any sampled instruction will return weak matches.
-- **Responses contain placeholders.** Retrieved text carries entity tokens like `{{Order Number}}` and `{{Website URL}}`, which flow into the generated draft. In production these would be filled from your CRM before the agent sees them.
+- **Responses contain placeholders.** Retrieved text carries entity tokens like `{{Order Number}}` and `{{Website URL}}`. The prompt tells the model to fill them from the customer's own words or write around them, and `eval.py` checks that none is left in a reply. That is an instruction to the model, not a guarantee, so the agent should still look.
 - **The regenerate loop re-sends the full previous response** in the prompt, so feedback rounds cost more tokens than the first call.
 - **Rebuild the index whenever you change `EMBEDDING_MODEL` or `EMBEDDING_DIM`** — an index built with one embedding configuration cannot be searched with another.
 - **pandas 3.0 changed `groupby().apply()`** to drop the grouping column from the frames it passes in. `build_index.py` builds its per-intent sample with an explicit loop instead, so it behaves the same on pandas 2 and 3.
